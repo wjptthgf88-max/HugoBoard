@@ -1,14 +1,11 @@
-name: ShadowBoard
-version: 1.0
+name: HugoBoard
+version: 1.1.0
 main: de.hugosmp.board.HugoBoard
-api-version: '1.21'
-softdepend: [Vault, HugoClans]
+api-version: '26.3'
+depend: [Vault]
+softdepend: [ShadowItems]
 commands:
   board:
-    description: Schaltet das Seiten-Scoreboard an oder aus
-    aliases: [sb, scoreboard]
-    usage: /board <on|off>
+    description: Toggle the scoreboard on or off
   bounty:
-    description: Setze oder pruefe Kopfgelder auf Spieler
-    aliases: [kopfgeld]
-    usage: /bounty <set|check|top>
+    description: Set, check or view top bounties
