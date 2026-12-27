@@ -3,6 +3,7 @@ package de.hugosmp.board;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Statistic;
 import org.bukkit.command.Command;
@@ -16,6 +17,8 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.Criteria;
@@ -33,12 +36,13 @@ public class HugoBoard extends JavaPlugin implements CommandExecutor, TabComplet
     private final MiniMessage mm = MiniMessage.miniMessage();
     private final Map<UUID, Double> bounties = new HashMap<>();
     private final Set<UUID> boardDisabled = new HashSet<>();
+    private final NamespacedKey shadowItemKey = new NamespacedKey("shadowitems", "shadow_item_id");
     private File dataFile;
 
     @Override
     public void onEnable() {
         if (!setupEconomy()) {
-            getLogger().severe("Vault oder ein Economy-Plugin fehlt!");
+            getLogger().severe("Vault or an Economy plugin is missing!");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -116,7 +120,7 @@ public class HugoBoard extends JavaPlugin implements CommandExecutor, TabComplet
 
         if (cmd.getName().equalsIgnoreCase("board")) {
             if (args.isEmpty()) {
-                p.sendMessage(mm.deserialize("<red>Nutze: /board <on|off>"));
+                p.sendMessage(mm.deserialize("<red>Usage: /board <on|off>"));
                 return true;
             }
             if (args.get(0).equalsIgnoreCase("off")) {
@@ -125,51 +129,51 @@ public class HugoBoard extends JavaPlugin implements CommandExecutor, TabComplet
                 Objective obj = sb.getObjective("hugoboard");
                 if (obj != null) obj.unregister();
                 saveData();
-                p.sendMessage(mm.deserialize("<light_purple>Scoreboard wurde <red>ausgeschaltet<light_purple>."));
+                p.sendMessage(mm.deserialize("<light_purple>Scoreboard has been <red>disabled<light_purple>."));
             } else if (args.get(0).equalsIgnoreCase("on")) {
                 boardDisabled.remove(p.getUniqueId());
                 saveData();
                 updateBoard(p);
-                p.sendMessage(mm.deserialize("<light_purple>Scoreboard wurde <green>angeschaltet<light_purple>."));
+                p.sendMessage(mm.deserialize("<light_purple>Scoreboard has been <green>enabled<light_purple>."));
             } else {
-                p.sendMessage(mm.deserialize("<red>Nutze: /board <on|off>"));
+                p.sendMessage(mm.deserialize("<red>Usage: /board <on|off>"));
             }
             return true;
         }
         if (cmd.getName().equalsIgnoreCase("bounty")) {
             if (args.isEmpty()) {
-                p.sendMessage(mm.deserialize("<red>Nutze: /bounty <set <Spieler> <Betrag> | check <Spieler> | top>"));
+                p.sendMessage(mm.deserialize("<red>Usage: /bounty <set <Player> <Amount> | check <Player> | top>"));
                 return true;
             }
 
             switch (args.get(0).toLowerCase()) {
                 case "set" -> {
                     if (args.size() < 3) {
-                        p.sendMessage(mm.deserialize("<red>Nutze: /bounty set <Spieler> <Betrag>"));
+                        p.sendMessage(mm.deserialize("<red>Usage: /bounty set <Player> <Amount>"));
                         return true;
                     }
                     Player target = Bukkit.getPlayer(args.get(1));
                     if (target == null) {
-                        p.sendMessage(mm.deserialize("<red>Dieser Spieler ist nicht online!"));
+                        p.sendMessage(mm.deserialize("<red>That player is not online!"));
                         return true;
                     }
                     if (target.equals(p)) {
-                        p.sendMessage(mm.deserialize("<red>Du kannst kein Kopfgeld auf dich selbst setzen!"));
+                        p.sendMessage(mm.deserialize("<red>You cannot place a bounty on yourself!"));
                         return true;
                     }
                     double amount;
                     try {
                         amount = Double.parseDouble(args.get(2));
                     } catch (NumberFormatException ex) {
-                        p.sendMessage(mm.deserialize("<red>Bitte gib eine gueltige Zahl ein!"));
+                        p.sendMessage(mm.deserialize("<red>Please enter a valid number!"));
                         return true;
                     }
                     if (amount < 1000) {
-                        p.sendMessage(mm.deserialize("<red>Das Mindest-Kopfgeld betraegt 1.000 $!"));
+                        p.sendMessage(mm.deserialize("<red>Minimum bounty is 1,000 $!"));
                         return true;
                     }
                     if (!econ.has(p, amount)) {
-                        p.sendMessage(mm.deserialize("<red>Du hast nicht genug Geld (<light_purple>" + formatMoney(amount) + "<red>)!"));
+                        p.sendMessage(mm.deserialize("<red>You don't have enough money (<light_purple>" + formatMoney(amount) + "<red>)!"));
                         return true;
                     }
 
@@ -180,18 +184,18 @@ public class HugoBoard extends JavaPlugin implements CommandExecutor, TabComplet
                     updateBoard(target);
 
                     Bukkit.broadcast(mm.deserialize(
-                        "<dark_purple><bold>[BOUNTY]</bold> <light_purple>" + p.getName() + " <white>hat <light_purple>" + formatMoney(amount) +
-                        " <white>Kopfgeld auf <red>" + target.getName() + " <white>ausgesetzt! <gray>(Gesamt: <light_purple>" + formatMoney(newBounty) + "<gray>)"
+                        "<dark_purple><bold>[BOUNTY]</bold> <light_purple>" + p.getName() + " <white>placed a <light_purple>" + formatMoney(amount) +
+                        " <white>bounty on <red>" + target.getName() + "<white>! <gray>(Total: <light_purple>" + formatMoney(newBounty) + "<gray>)"
                     ));
                 }
                 case "check" -> {
                     if (args.size() < 2) {
-                        p.sendMessage(mm.deserialize("<red>Nutze: /bounty check <Spieler>"));
+                        p.sendMessage(mm.deserialize("<red>Usage: /bounty check <Player>"));
                         return true;
                     }
                     OfflinePlayer target = Bukkit.getOfflinePlayer(args.get(1));
                     double b = bounties.getOrDefault(target.getUniqueId(), 0.0);
-                    p.sendMessage(mm.deserialize("<dark_purple>[Bounty] <white>Kopfgeld auf <light_purple>" + args.get(1) + "<white>: <green>" + formatMoney(b)));
+                    p.sendMessage(mm.deserialize("<dark_purple>[Bounty] <white>Bounty on <light_purple>" + args.get(1) + "<white>: <green>" + formatMoney(b)));
                 }
                 case "top" -> {
                     List<Map.Entry<UUID, Double>> sorted = new ArrayList<>(bounties.entrySet());
@@ -199,17 +203,17 @@ public class HugoBoard extends JavaPlugin implements CommandExecutor, TabComplet
                     sorted.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
 
                     if (sorted.isEmpty()) {
-                        p.sendMessage(mm.deserialize("<gray>Aktuell sind keine Kopfgelder ausgesetzt."));
+                        p.sendMessage(mm.deserialize("<gray>There are currently no active bounties."));
                         return true;
                     }
-                    p.sendMessage(mm.deserialize("<light_purple><bold>Top Kopfgelder:</bold>"));
+                    p.sendMessage(mm.deserialize("<light_purple><bold>Top Bounties:</bold>"));
                     for (int i = 0; i < Math.min(10, sorted.size()); i++) {
                         Map.Entry<UUID, Double> entry = sorted.get(i);
                         String name = Bukkit.getOfflinePlayer(entry.getKey()).getName();
-                        p.sendMessage(mm.deserialize("<gray>#" + (i + 1) + " <white>" + (name != null ? name : "Unbekannt") + " <gray>- <light_purple>" + formatMoney(entry.getValue())));
+                        p.sendMessage(mm.deserialize("<gray>#" + (i + 1) + " <white>" + (name != null ? name : "Unknown") + " <gray>- <light_purple>" + formatMoney(entry.getValue())));
                     }
                 }
-                default -> p.sendMessage(mm.deserialize("<red>Nutze: /bounty <set <Spieler> <Betrag> | check <Spieler> | top>"));
+                default -> p.sendMessage(mm.deserialize("<red>Usage: /bounty <set <Player> <Amount> | check <Player> | top>"));
             }
         }
         return true;
@@ -228,8 +232,8 @@ public class HugoBoard extends JavaPlugin implements CommandExecutor, TabComplet
                 saveData();
 
                 Bukkit.broadcast(mm.deserialize(
-                    "<dark_purple><bold>[BOUNTY]</bold> <light_purple>" + killer.getName() + " <white>hat <red>" + victim.getName() +
-                    " <white>getoetet und <green>" + formatMoney(bounty) + " <white>Kopfgeld kassiert!"
+                    "<dark_purple><bold>[BOUNTY]</bold> <light_purple>" + killer.getName() + " <white>slain <red>" + victim.getName() +
+                    " <white>and claimed <green>" + formatMoney(bounty) + "<white>!"
                 ));
             }
         }
@@ -269,19 +273,42 @@ public class HugoBoard extends JavaPlugin implements CommandExecutor, TabComplet
         }
 
         double money = econ.getBalance(p);
+        int shards = countMysticShards(p);
+        int orbs = getShadowOrbs(p);
         int kills = p.getStatistic(Statistic.PLAYER_KILLS);
         int deaths = p.getStatistic(Statistic.DEATHS);
         double bounty = bounties.getOrDefault(p.getUniqueId(), 0.0);
 
-        setLine(obj, "§1", 11);
-        setLine(obj, "§5▪ §7Geld: §d" + formatMoney(money), 10);
-        setLine(obj, "§2", 9);
-        setLine(obj, "§5▪ §7Kills: §c" + kills, 8);
-        setLine(obj, "§5▪ §7Tode: §d" + deaths, 7);
-        setLine(obj, "§3", 6);
-        setLine(obj, "§5▪ §7Bounty: §d" + formatMoney(bounty), 5);
-        setLine(obj, "§4", 4);
-        setLine(obj, "§7/board off", 3);
+        setLine(obj, "§1", 14);
+        setLine(obj, "§5▪ §7Money: §d" + formatMoney(money), 13);
+        setLine(obj, "§5▪ §7Shards: §d" + shards, 12);
+        setLine(obj, "§5▪ §7Orbs: §d" + orbs, 11);
+        setLine(obj, "§2", 10);
+        setLine(obj, "§5▪ §7Kills: §c" + kills, 9);
+        setLine(obj, "§5▪ §7Deaths: §d" + deaths, 8);
+        setLine(obj, "§3", 7);
+        setLine(obj, "§5▪ §7Bounty: §d" + formatMoney(bounty), 6);
+        setLine(obj, "§4", 5);
+        setLine(obj, "§7/board off", 4);
+    }
+
+    private int countMysticShards(Player p) {
+        int count = 0;
+        for (ItemStack item : p.getInventory().getContents()) {
+            if (item == null || !item.hasItemMeta()) continue;
+            String id = item.getItemMeta().getPersistentDataContainer().get(shadowItemKey, PersistentDataType.STRING);
+            if ("MYSTIC_SHARD".equals(id)) {
+                count += item.getAmount();
+            }
+        }
+        return count;
+    }
+
+    private int getShadowOrbs(Player p) {
+        File file = new File("plugins/ShadowItems/playerdata.yml");
+        if (!file.exists()) return 0;
+        YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
+        return cfg.getInt("orbs." + p.getUniqueId(), 0);
     }
 
     private void setLine(Objective obj, String text, int score) {
