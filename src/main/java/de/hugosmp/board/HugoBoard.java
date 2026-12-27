@@ -3,7 +3,6 @@ package de.hugosmp.board;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
-import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Statistic;
 import org.bukkit.command.Command;
@@ -17,8 +16,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.Criteria;
@@ -36,7 +33,6 @@ public class HugoBoard extends JavaPlugin implements CommandExecutor, TabComplet
     private final MiniMessage mm = MiniMessage.miniMessage();
     private final Map<UUID, Double> bounties = new HashMap<>();
     private final Set<UUID> boardDisabled = new HashSet<>();
-    private final NamespacedKey shadowItemKey = new NamespacedKey("shadowitems", "shadow_item_id");
     private File dataFile;
 
     @Override
@@ -273,16 +269,15 @@ public class HugoBoard extends JavaPlugin implements CommandExecutor, TabComplet
         }
 
         double money = econ.getBalance(p);
-        int shards = countMysticShards(p);
-        int orbs = getShadowOrbs(p);
+        int[] shadowStats = getShadowStats(p); // [0] = Shards, [1] = Orbs
         int kills = p.getStatistic(Statistic.PLAYER_KILLS);
         int deaths = p.getStatistic(Statistic.DEATHS);
         double bounty = bounties.getOrDefault(p.getUniqueId(), 0.0);
 
         setLine(obj, "§1", 14);
         setLine(obj, "§5▪ §7Money: §d" + formatMoney(money), 13);
-        setLine(obj, "§5▪ §7Shards: §d" + shards, 12);
-        setLine(obj, "§5▪ §7Orbs: §d" + orbs, 11);
+        setLine(obj, "§5▪ §7Shards: §d" + shadowStats[0], 12);
+        setLine(obj, "§5▪ §7Orbs: §d" + shadowStats[1], 11);
         setLine(obj, "§2", 10);
         setLine(obj, "§5▪ §7Kills: §c" + kills, 9);
         setLine(obj, "§5▪ §7Deaths: §d" + deaths, 8);
@@ -292,23 +287,12 @@ public class HugoBoard extends JavaPlugin implements CommandExecutor, TabComplet
         setLine(obj, "§7/board off", 4);
     }
 
-    private int countMysticShards(Player p) {
-        int count = 0;
-        for (ItemStack item : p.getInventory().getContents()) {
-            if (item == null || !item.hasItemMeta()) continue;
-            String id = item.getItemMeta().getPersistentDataContainer().get(shadowItemKey, PersistentDataType.STRING);
-            if ("MYSTIC_SHARD".equals(id)) {
-                count += item.getAmount();
-            }
-        }
-        return count;
-    }
-
-    private int getShadowOrbs(Player p) {
+    private int[] getShadowStats(Player p) {
         File file = new File("plugins/ShadowItems/playerdata.yml");
-        if (!file.exists()) return 0;
+        if (!file.exists()) return new int[]{0, 0};
         YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
-        return cfg.getInt("orbs." + p.getUniqueId(), 0);
+        String uuid = p.getUniqueId().toString();
+        return new int[]{cfg.getInt("shards." + uuid, 0), cfg.getInt("orbs." + uuid, 0)};
     }
 
     private void setLine(Objective obj, String text, int score) {
